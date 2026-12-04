@@ -1,4 +1,4 @@
-import type { IDataObject, INodeCredentialTestResult } from 'n8n-workflow';
+import type { IDataObject, INodeCredentialTestResult, INodeListSearchResult } from 'n8n-workflow';
 import { fetch } from 'undici';
 
 import { n8nUrl } from '../support/environment';
@@ -42,24 +42,47 @@ export async function signIn() {
 		.map((value) => value.split(';')[0])
 		.join('; ');
 
+	async function createCredential(credentialData: IDataObject) {
+		const credential = { name: 'RavenDB e2e', type: 'ravenDbApi', data: credentialData };
+		const created = await data<{ id: string }>(
+			await post('/rest/credentials', credential, cookie),
+			'Creating the credential',
+		);
+		return { ...credential, id: created.id };
+	}
+
 	return {
 		async testCredential(credentialData: IDataObject): Promise<INodeCredentialTestResult> {
-			const credential = {
-				name: 'RavenDB credential test',
-				type: 'ravenDbApi',
-				data: credentialData,
-			};
-			const created = await data<{ id: string }>(
-				await post('/rest/credentials', credential, cookie),
-				'Creating the credential',
-			);
 			return await data<INodeCredentialTestResult>(
 				await post(
 					'/rest/credentials/test',
-					{ credentials: { ...credential, id: created.id } },
+					{ credentials: await createCredential(credentialData) },
 					cookie,
 				),
 				'Testing the credential',
+			);
+		},
+
+		async searchList(
+			credentialData: IDataObject,
+			parameter: string,
+			methodName: string,
+			currentNodeParameters: IDataObject,
+		): Promise<INodeListSearchResult> {
+			const credential = await createCredential(credentialData);
+			return await data<INodeListSearchResult>(
+				await post(
+					'/rest/dynamic-node-parameters/resource-locator-results',
+					{
+						path: `parameters.${parameter}`,
+						nodeTypeAndVersion: { name: 'n8n-nodes-ravendb.ravenDb', version: 1 },
+						methodName,
+						currentNodeParameters,
+						credentials: { ravenDbApi: { id: credential.id, name: credential.name } },
+					},
+					cookie,
+				),
+				`Searching ${parameter}`,
 			);
 		},
 	};

@@ -82,6 +82,41 @@ describe('POST /bulk_docs', () => {
 		});
 	});
 
+	describe('PUT command with metadata', () => {
+		it('accepts a document exactly as GET returned it, recomputing the server-side metadata', async () => {
+			const id = `${uniqueName('orders')}/1`;
+			await putDocument(id, 'Orders', { Total: 1 });
+			const loaded = await load(id);
+			const copyId = `${id}-copy`;
+
+			const response = await batch([
+				{ Type: 'PUT', Id: id, Document: { ...loaded, Total: 2 } },
+				{ Type: 'PUT', Id: copyId, Document: loaded, ChangeVector: '' },
+			]);
+
+			expect(response.status).toBe(201);
+			expect((await load(id))?.Total).toBe(2);
+			expect((await load(copyId))?.['@metadata']).toMatchObject({
+				'@id': copyId,
+				'@collection': 'Orders',
+			});
+		});
+
+		it('refuses to move an existing document to another collection', async () => {
+			const id = `${uniqueName('orders')}/1`;
+			await putDocument(id, 'Orders');
+
+			const response = await batch([
+				{ Type: 'PUT', Id: id, Document: { '@metadata': { '@collection': 'Invoices' } } },
+			]);
+
+			expect(response.body.Type).toBe(
+				'Raven.Client.Exceptions.Documents.DocumentCollectionMismatchException',
+			);
+			expect(response.status).toBeGreaterThanOrEqual(400);
+		});
+	});
+
 	describe('PATCH command', () => {
 		it('runs the script with its parameters and reports Patched', async () => {
 			const id = `${uniqueName('orders')}/1`;
@@ -107,6 +142,20 @@ describe('POST /bulk_docs', () => {
 				},
 			]);
 			expect((await load(id))?.Total).toBe(15);
+		});
+
+		it('reports NotModified, without a change vector, when the script changes nothing', async () => {
+			const id = `${uniqueName('orders')}/1`;
+			await putDocument(id, 'Orders', { Total: 10 });
+
+			const response = await batch([
+				{ Type: 'PATCH', Id: id, Patch: { Script: 'this.Total = 10;', Values: {} } },
+			]);
+
+			expect(response.body.Results[0]).toMatchObject({
+				PatchStatus: 'NotModified',
+				ChangeVector: null,
+			});
 		});
 
 		it('reports DocumentDoesNotExist for a missing document', async () => {

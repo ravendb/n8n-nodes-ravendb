@@ -44,16 +44,46 @@ into n8n's custom extensions folder (`~/.n8n/custom`, then restart n8n).
 
 The **RavenDB** node exposes two resources:
 
-| Resource   | Operation        | REST call                                       |
-| ---------- | ---------------- | ------------------------------------------------ |
-| Document   | Get              | `GET /databases/{db}/docs?id={id}`               |
-| Document   | Create or Update | `PUT /databases/{db}/docs?id={id}`               |
-| Document   | Delete           | `DELETE /databases/{db}/docs?id={id}`            |
-| Query      | Run Query        | `POST /databases/{db}/queries` with an RQL body |
+| Resource | Operation        | What it does | REST call |
+| -------- | ---------------- | ------------ | --------- |
+| Document | Get              | Load a document by ID | `GET /databases/{db}/docs?id=...` |
+| Document | Create           | Store a new document; fails if the ID exists. Leave the ID empty to let RavenDB generate one | `POST /databases/{db}/bulk_docs` |
+| Document | Create or Update | Store a document by ID, replacing it if it exists | `POST /databases/{db}/bulk_docs` |
+| Document | Patch            | Change part of a document with a JavaScript patch script | `POST /databases/{db}/bulk_docs` |
+| Document | Delete           | Delete a document by ID | `POST /databases/{db}/bulk_docs` |
+| Query    | Run Query        | Run an RQL query; each result becomes an item | `POST /databases/{db}/queries` |
 
-Every operation targets a **Database Name** field on the node, so a single
-credential (one RavenDB server or cluster) can drive operations against any
-number of databases in the same workflow.
+Pick the **Database** from a list or type its name, so a single credential
+(one RavenDB server or cluster) can work with any number of databases in the
+same workflow. **Create** and **Create or Update** also let you pick the
+**Collection**, which is written to the document's `@metadata`.
+
+### Many items, few requests
+
+The node does not send one request per input item:
+
+- **Get** loads up to 100 IDs per request.
+- **Create**, **Create or Update**, **Patch** and **Delete** send their items in
+  one batch request per database, up to **Batch Size** items (default 1000).
+  A batch is a transaction: if one item fails, for example on a change vector
+  check, none of the items in that batch are written. With **Continue On Fail**,
+  every item of a failed batch gets the error.
+
+### Write output and optimistic concurrency
+
+Write operations output one item per input item:
+
+| Operation                 | Output |
+| ------------------------- | ------ |
+| Create / Create or Update | `id`, `changeVector`, `collection`, `lastModified` |
+| Patch                     | `id`, `status` (`Patched`, `Created`, `NotModified` or `DocumentDoesNotExist`), and `changeVector` and `lastModified` when the document was written |
+| Delete                    | `id`, `deleted` (`false` if the document did not exist) |
+
+**Create or Update**, **Patch** and **Delete** take an optional
+**Change Vector**. The write only happens if the document still has that
+change vector, so a change someone else made since you read it is not
+overwritten. Use the `@metadata.@change-vector` a **Get** returned, or the
+`changeVector` an earlier write returned.
 
 ## Why no `ravendb` SDK
 
@@ -95,8 +125,8 @@ fails the test with an explanation for each URL.
 ## Quick start
 
 1. Add a **RavenDB API** credential with your server's URL or URLs.
-2. Add a **RavenDB** node, pick **Document → Get**, set **Database Name** and
-   **Document ID**.
+2. Add a **RavenDB** node, pick **Document → Get**, choose the **Database** and
+   set the **Document ID**.
 3. Run the node — the document's JSON comes back as the item's output.
    (For **Query**, each result row is emitted as its own item.)
 
@@ -105,7 +135,7 @@ fails the test with an explanation for each URL.
 
 - Resource: `Query`
 - Operation: `Run Query`
-- Database Name: `Northwind`
+- Database: `Northwind`
 - RQL Query:
   ```
   from "Orders" where Company = $company
@@ -210,8 +240,12 @@ field.
   client and CA certificates when a node sends a request, so RavenDB never
   sees them. On those versions the credential's **Test** button can still
   pass, because it uses a different request path that keeps them.
-- **A 404 error on Get/Delete.** The document or database doesn't
-  exist - double check **Database Name** and **Document ID**.
+- **"Document ... does not exist".** Check the **Document ID**, or turn on
+  **Return Empty Item If Missing** to get an empty item instead.
+- **"Database '...' does not exist".** Check the **Database**.
+- **"Changing '...' from 'A' to 'B' via update is not supported".** RavenDB
+  does not move an existing document to another collection. Delete it and
+  create it again.
 - **"RavenDB does not recognize the client certificate".** The certificate
   was not issued by this cluster and is not registered in it. Register it in
   RavenDB Studio (`Manage Server → Certificates`) or use one the cluster issued.

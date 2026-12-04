@@ -81,6 +81,17 @@ describe('GET /docs?id=', () => {
 			[`${prefix}/2`, null, `${prefix}/1`],
 		);
 	});
+
+	it('answers 200 with only nulls when several IDs are all missing', async () => {
+		const prefix = uniqueName('missing');
+
+		const response = await db<LoadResult>('GET', '/docs', {
+			qs: { id: [`${prefix}/1`, `${prefix}/2`] },
+		});
+
+		expect(response.status).toBe(200);
+		expect(response.body.Results).toEqual([null, null]);
+	});
 });
 
 describe('DELETE /docs?id=', () => {

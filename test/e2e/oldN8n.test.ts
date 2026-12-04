@@ -18,7 +18,7 @@ describe.skipIf(n8nSendsClientCertificate)('RavenDB node in n8n older than 2.19'
 					parameters: {
 						resource: 'document',
 						operation: 'get',
-						database: inject('database'),
+						database: { __rl: true, mode: 'name', value: inject('database') },
 						documentId: 'people/1',
 					},
 				},

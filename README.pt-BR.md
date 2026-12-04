@@ -46,16 +46,46 @@ reinicie o n8n.
 
 O node **RavenDB** expõe dois recursos:
 
-| Recurso    | Operação           | Chamada REST                                    |
-| ---------- | ------------------- | ------------------------------------------------ |
-| Document   | Get                 | `GET /databases/{db}/docs?id={id}`               |
-| Document   | Create or Update    | `PUT /databases/{db}/docs?id={id}`               |
-| Document   | Delete              | `DELETE /databases/{db}/docs?id={id}`            |
-| Query      | Run Query           | `POST /databases/{db}/queries` com um corpo RQL |
+| Recurso  | Operação         | O que faz | Chamada REST |
+| -------- | ---------------- | --------- | ------------ |
+| Document | Get              | Carrega um documento pelo ID | `GET /databases/{db}/docs?id=...` |
+| Document | Create           | Grava um documento novo; falha se o ID já existir. Deixe o ID vazio para o RavenDB gerar um | `POST /databases/{db}/bulk_docs` |
+| Document | Create or Update | Grava um documento pelo ID, substituindo-o se já existir | `POST /databases/{db}/bulk_docs` |
+| Document | Patch            | Altera parte de um documento com um script de patch em JavaScript | `POST /databases/{db}/bulk_docs` |
+| Document | Delete           | Exclui um documento pelo ID | `POST /databases/{db}/bulk_docs` |
+| Query    | Run Query        | Executa uma consulta RQL; cada resultado vira um item | `POST /databases/{db}/queries` |
 
-Toda operação usa um campo **Database Name** no node, então uma única
-credencial (um servidor ou cluster RavenDB) pode operar contra qualquer
-quantidade de bancos de dados no mesmo workflow.
+Escolha o **Database** numa lista ou digite o nome, então uma única credencial
+(um servidor ou cluster RavenDB) pode trabalhar com qualquer quantidade de
+bancos no mesmo workflow. **Create** e **Create or Update** também permitem
+escolher a **Collection**, gravada no `@metadata` do documento.
+
+### Muitos itens, poucas requisições
+
+O node não envia uma requisição por item de entrada:
+
+- **Get** carrega até 100 IDs por requisição.
+- **Create**, **Create or Update**, **Patch** e **Delete** enviam seus itens em
+  uma requisição em lote por banco, com até **Batch Size** itens (padrão 1000).
+  Um lote é uma transação: se um item falhar, por exemplo numa verificação de
+  change vector, nenhum item daquele lote é gravado. Com **Continue On Fail**,
+  todos os itens de um lote que falhou recebem o erro.
+
+### Saída das gravações e concorrência otimista
+
+As operações de gravação emitem um item por item de entrada:
+
+| Operação                  | Saída |
+| ------------------------- | ----- |
+| Create / Create or Update | `id`, `changeVector`, `collection`, `lastModified` |
+| Patch                     | `id`, `status` (`Patched`, `Created`, `NotModified` ou `DocumentDoesNotExist`), e `changeVector` e `lastModified` quando o documento foi gravado |
+| Delete                    | `id`, `deleted` (`false` se o documento não existia) |
+
+**Create or Update**, **Patch** e **Delete** aceitam um **Change Vector**
+opcional. A gravação só acontece se o documento ainda tiver esse change
+vector, então uma alteração feita por outra pessoa depois da sua leitura não é
+sobrescrita. Use o `@metadata.@change-vector` retornado por um **Get**, ou o
+`changeVector` retornado por uma gravação anterior.
 
 ## Por que não usar o SDK `ravendb`
 
@@ -98,8 +128,8 @@ ausente faz o teste falhar com uma explicação para cada URL.
 ## Início rápido
 
 1. Adicione uma credencial **RavenDB API** com a URL ou as URLs do seu servidor.
-2. Adicione um node **RavenDB**, escolha **Document → Get**, preencha
-   **Database Name** e **Document ID**.
+2. Adicione um node **RavenDB**, escolha **Document → Get**, selecione o
+   **Database** e preencha o **Document ID**.
 3. Execute o node — o JSON do documento volta como saída do item.
    (Em **Query**, cada linha de resultado é emitida como um item separado.)
 
@@ -108,7 +138,7 @@ ausente faz o teste falhar com uma explicação para cada URL.
 
 - Resource: `Query`
 - Operation: `Run Query`
-- Database Name: `Northwind`
+- Database: `Northwind`
 - RQL Query:
   ```
   from "Orders" where Company = $company
@@ -216,8 +246,12 @@ correspondente.
   requisição, então o RavenDB nunca os recebe. Nessas versões o botão **Test**
   da credencial ainda pode passar, porque usa outro caminho de requisição que
   os mantém.
-- **Erro 404 em Get/Delete.** O documento ou o banco não
-  existe - confira **Database Name** e **Document ID**.
+- **"Document ... does not exist".** Confira o **Document ID**, ou ative
+  **Return Empty Item If Missing** para receber um item vazio.
+- **"Database '...' does not exist".** Confira o **Database**.
+- **"Changing '...' from 'A' to 'B' via update is not supported".** O RavenDB
+  não move um documento existente para outra collection. Exclua-o e crie-o de
+  novo.
 - **"RavenDB does not recognize the client certificate".** O certificado não
   foi emitido por este cluster nem está registrado nele. Registre-o no RavenDB
   Studio (`Manage Server → Certificates`) ou use um emitido pelo cluster.

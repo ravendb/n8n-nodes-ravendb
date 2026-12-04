@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Document operations: **Create** (fails if the ID exists; empty ID lets RavenDB generate one from the collection), **Create or Update**, **Patch** (JavaScript patch script with parameters and an optional script for a missing document) and **Delete**. The old **Create or Update** (`put`) operation value is now `upsert`.
+- Writes take an optional **Change Vector** for optimistic concurrency and output `id`, `changeVector` and the operation's status.
+- Many input items are sent as one `bulk_docs` request per database (up to **Batch Size**, default 1000; each batch is a transaction), and **Get** loads up to 100 IDs per request.
+- **Get** has a **Return Empty Item If Missing** option; a missing document is now reported as "Document ... does not exist".
+- **Database** and **Collection** pickers list what the server has; **Database Name** is now **Database**.
 - Credential: **Server URL** is now **Server URLs** and takes one URL per line; credentials saved with a single URL keep it. The node fails over to the next URL when a server cannot be reached, times out, resets the connection or answers 503.
 - Credential: the client certificate can be given as a Base64 `.pfx` (**Certificate Format**); **Private Key Passphrase** is now **Passphrase** and also unlocks the `.pfx`.
 - Credential test now lists databases with the client certificate attached, so a wrong, unknown or missing certificate fails the test. It replaces the unauthenticated `/build/version` check, which secured servers answer with 403.

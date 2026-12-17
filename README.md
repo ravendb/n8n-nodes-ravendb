@@ -95,6 +95,19 @@ change vector, so a change someone else made since you read it is not
 overwritten. Use the `@metadata.@change-vector` a **Get** returned, or the
 `changeVector` an earlier write returned.
 
+### Query results and paging
+
+**Run Query** returns up to **Limit** results (default 50), or every result
+when **Return All** is on. It fetches them in pages of 1,024 by adding
+`limit $n8nSkip, $n8nTake` on a new line after your query, so RavenDB never
+has to send a whole collection in one response. Pages account for the results
+RavenDB skips for `select distinct` and `filter`, so nothing is repeated or
+missed.
+
+If your query has its own `limit` clause, the node sends it unchanged in one
+request and still stops at **Limit**. Turn on **Wait For Non-Stale Results**
+to make RavenDB wait until the index has caught up with recent writes.
+
 ### Using the node as an AI Agent tool
 
 The node can be added as a tool for n8n's AI Agent. Two guards keep an agent
@@ -268,6 +281,8 @@ field.
 - **"Document ... does not exist".** Check the **Document ID**, or turn on
   **Return Empty Item If Missing** to get an empty item instead.
 - **"Database '...' does not exist".** Check the **Database**.
+- **Numbers sort like text (1, 10, 100, 2...).** Tell RavenDB the type in the
+  query, for example `order by Total as long` or `order by Price as double`.
 - **"Changing '...' from 'A' to 'B' via update is not supported".** RavenDB
   does not move an existing document to another collection. Delete it and
   create it again.

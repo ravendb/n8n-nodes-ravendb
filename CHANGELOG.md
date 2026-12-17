@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Run Query** returns up to **Limit** results (default 50) or all of them with **Return All**, fetched in pages of 1,024 through an RQL `limit` clause; pages account for results skipped by `select distinct` and `filter`. A query with its own `limit` is sent unchanged.
+- **Run Query** has a **Wait For Non-Stale Results** option.
 - With **Continue On Fail**, a rejected batch is sent again one item at a time, so only the items that fail get an error; without it, the error names the item RavenDB rejected.
 - As an AI Agent tool, **Delete** and **Patch** need **Allow From AI Agent** turned on, and a patch script cannot come from `$fromAI`.
 - **Create** and **Create or Update** require a collection, from the picker or `@metadata.@collection`, instead of storing the document in `@empty` where collection queries never find it.

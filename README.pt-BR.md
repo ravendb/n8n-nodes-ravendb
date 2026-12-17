@@ -97,6 +97,19 @@ vector, então uma alteração feita por outra pessoa depois da sua leitura não
 sobrescrita. Use o `@metadata.@change-vector` retornado por um **Get**, ou o
 `changeVector` retornado por uma gravação anterior.
 
+### Resultados de consulta e paginação
+
+**Run Query** retorna até **Limit** resultados (padrão 50), ou todos os
+resultados quando **Return All** está ativo. Ele os busca em páginas de 1.024
+acrescentando `limit $n8nSkip, $n8nTake` numa nova linha depois da sua
+consulta, então o RavenDB nunca precisa enviar uma collection inteira numa
+única resposta. As páginas levam em conta os resultados que o RavenDB pula em
+`select distinct` e `filter`, então nada se repete nem se perde.
+
+Se a sua consulta já tiver uma cláusula `limit`, o node a envia sem mudanças
+numa única requisição e ainda para em **Limit**. Ative **Wait For Non-Stale
+Results** para o RavenDB esperar o índice alcançar as gravações recentes.
+
 ### Usando o node como ferramenta do AI Agent
 
 O node pode ser adicionado como ferramenta do AI Agent da n8n. Duas proteções
@@ -274,6 +287,8 @@ correspondente.
 - **"Document ... does not exist".** Confira o **Document ID**, ou ative
   **Return Empty Item If Missing** para receber um item vazio.
 - **"Database '...' does not exist".** Confira o **Database**.
+- **Números ordenados como texto (1, 10, 100, 2...).** Informe o tipo na
+  consulta, por exemplo `order by Total as long` ou `order by Price as double`.
 - **"Changing '...' from 'A' to 'B' via update is not supported".** O RavenDB
   não move um documento existente para outra collection. Exclua-o e crie-o de
   novo.

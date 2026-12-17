@@ -34,8 +34,8 @@ describe('query run', () => {
 			url: '/databases/Northwind/queries',
 		});
 		expect(JSON.parse(requests[0].options.body as string)).toEqual({
-			Query: 'from "Orders" where Company = $company',
-			QueryParameters: { company: 'companies/1-A' },
+			Query: `from "Orders" where Company = $company${'\n'}limit $n8nSkip, $n8nTake`,
+			QueryParameters: { company: 'companies/1-A', n8nSkip: 0, n8nTake: 50 },
 		});
 		expect(output).toEqual(results.map((json) => ({ json, pairedItem: { item: 0 } })));
 	});
@@ -53,7 +53,7 @@ describe('query run', () => {
 		const { error } = await executeFailure({
 			parameters: [queryItem('from Orders'), queryItem('from Orders where (')],
 			respond: (request) =>
-				JSON.parse(request.body as string).Query === 'from Orders'
+				!(JSON.parse(request.body as string).Query as string).includes('where (')
 					? { Results: [] }
 					: httpResponse(500, {
 							Type: 'Raven.Server.Documents.Queries.Parser.QueryParser+ParseException',

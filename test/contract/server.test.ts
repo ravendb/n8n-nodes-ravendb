@@ -80,3 +80,17 @@ describe('GET /certificates/whoami', () => {
 		},
 	);
 });
+
+describe('a database that does not exist', () => {
+	it('answers 500 DatabaseDoesNotExistException rather than 503, so it does not trigger failover', async () => {
+		const response = await server<RavenDbError>('GET', '/databases/n8n-missing-database/docs', {
+			qs: { id: 'orders/1' },
+		});
+
+		expect(response.status).toBe(500);
+		expect(response.body).toMatchObject({
+			Type: 'Raven.Client.Exceptions.Database.DatabaseDoesNotExistException',
+			Message: "Database 'n8n-missing-database' does not exist.",
+		});
+	});
+});
